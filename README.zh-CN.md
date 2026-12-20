@@ -35,7 +35,7 @@ JobPilot 是一个开源、单用户、本地优先的求职管理 Web App。你
 
 ## v0.3.0 — Focus 工作台
 
-全新顶部导航、岗位列表与详情工作区、宽屏三栏简历编辑器，以及统一的桌面、平板和手机界面。申请进度新增按需展开的流向图，基于已保存的状态历史展示，分支独立排布、标签避让，并支持 SVG 导出。原有岗位、简历、AI 和申请管理流程继续保留。
+全新顶部导航、岗位列表与详情工作区、宽屏三栏简历编辑器，以及统一的桌面、平板和手机界面。申请进度新增按需展开的流向图，基于已保存的状态历史展示，按可用空间排版，图内无需滚动，分支独立排布、标签避让，并支持 SVG 导出。原有岗位、简历、AI 和申请管理流程继续保留。
 
 查看[更新日志](CHANGELOG.md)和[设计规范](DESIGN.md)。
 
@@ -81,7 +81,7 @@ AI 找到和用户手动添加的岗位先进入“岗位发现”。只有用�
 - Node.js 20.9 或更高版本
 - npm 10 或更高版本
 - macOS、Linux 或 Windows
-- 可选：OpenAI 或 DeepSeek API Key，用于 AI 辅助功能
+- 可选的 AI 辅助支持 OpenAI、DeepSeek API Key 或已登录的本机 Agent
 
 ### 安装运行
 
@@ -108,12 +108,22 @@ npm run db:demo
 
 ### 配置 AI（可选）
 
-1. 打开“设置”。
-2. 选择 OpenAI 或 DeepSeek。
+1. 打开“设置 → AI 辅助”。
+2. 使用 API 时，选择 OpenAI 或 DeepSeek。
 3. 选择模型和任务路由策略；默认使用“均衡”。
 4. 填写 API Key、测试连接并开启 AI 辅助。
 
 API Key 会写入本机的 `data/secrets.json`，文件权限设置为 `600`。Key 不会保存在浏览器状态中，也不会提交到 Git。“节省成本”“均衡”和“质量优先”会按任务复杂度自动路由；“固定”会让所有任务使用所选模型。
+
+OpenAI 使用 [Responses API](https://developers.openai.com/api/docs/models)，支持 GPT-6.3 Astra、GPT-6.2 Sol、GPT-6.1 Terra、GPT-6 Luna 与 GPT-6.2 Astra。手动选择模型会切换到固定模式，继续使用现有 GPT-5.6 配置的用户保留原路由。API 使用单独计费，实际可用性取决于账户权限。
+
+#### 使用本机 Agent
+
+在运行 JobPilot 的电脑上先登录官方命令行工具。使用 [Codex CLI](https://developers.openai.com/codex/cli/) 时运行 `codex login`，选择 ChatGPT 登录。使用 [WorkBuddy Code](https://www.codebuddy.cn/docs/cli/cli-reference) 时运行 `codebuddy`，登录相同的 WorkBuddy 账号。在“设置 → 本机 Agent”选好后点击“连接并启用”，简短测试通过后才切换服务。测试和正式任务会使用登录账号的可用额度。[Codex 登录与计费](https://developers.openai.com/codex/auth/)和[腾讯积分共享规则](https://www.codebuddy.cn/docs/ide/Account/pricing)以服务商说明为准。
+
+- 本地版使用 `localhost` 或 `127.0.0.1`。运行 JobPilot 的用户需能从 PATH 启动对应工具。macOS 也会检查默认的桌面应用安装路径。Windows 需 PATH 上的原生 `.exe`。
+- Cloud 版需要在本机项目目录安装依赖，运行 `npm run agent:bridge -- codex` 或 `npm run agent:bridge -- workbuddy`。在自己的设置中生成一次性配对码，输入终端，保持终端运行，再点击“连接并启用”。配对码 5 分钟有效，会话最长 8 小时。自托管版本需把 `JOBPILOT_BRIDGE_ORIGIN` 设为自己信任的 HTTPS 站点。
+- 任务会把所需文本交给官方 CLI 和所选服务商，登录凭据留在本机。请只配对自己的电脑和账户。Agent 使用默认模型，禁用外部工具和自动联网找岗。无法连接时不会改用付费 API。在设置中断开连接不会退出官方客户端。
 
 发布自己的分支时可设置 `NEXT_PUBLIC_GITHUB_URL`，让应用页脚指向正确的开源仓库。
 
@@ -122,6 +132,7 @@ API Key 会写入本机的 `data/secrets.json`，文件权限设置为 `600`。K
 | 不开启 AI | 简历编辑、手动保存岗位、申请进度管理 | 手动录入和已配置的确定性来源 |
 | OpenAI | 结构化分析和原生网络研究 | OpenAI Responses API Web Search |
 | DeepSeek | 更注重成本的结构化分析和 DeepSeek V4 工作流 | DeepSeek 原生 Web Search |
+| Codex / WorkBuddy | 简历、岗位分析、求职信和助手任务 | 需切换回 API 模式 |
 
 模型、网络搜索和额度是否可用取决于对应提供商账户。JobPilot 不要求用户另外配置搜索 API Key。
 
@@ -148,7 +159,7 @@ flowchart LR
   QUEUE --> WORKER["本地 Worker"]
   SERVICE --> DB[("SQLite + Drizzle")]
   WORKER --> DB
-  WORKER --> MODEL["OpenAI 或 DeepSeek"]
+  WORKER --> MODEL["OpenAI / DeepSeek API 或本机 Agent"]
   MODEL --> VALIDATE["Zod Schema 校验"]
   VALIDATE --> SERVICE
 ```

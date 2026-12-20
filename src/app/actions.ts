@@ -26,11 +26,12 @@ import {
   searchPlans,
 } from "@/db/schema";
 import { AI_BASE_URLS, providerSupportsAutomaticDiscovery } from "@/lib/ai-provider-config";
+import { revokeAgentBridge } from "@/lib/agent-bridge";
 import { aiModelOptions } from "@/lib/ai-models";
 import { requestStructuredAiJsonWithKey } from "@/lib/ai-provider";
 import { classifyResumeExtractionError, extractResumeText } from "@/lib/resume-extract";
 import { type PlatformResume, normalizePlatformResume, renderResumeText, parseResumeText } from "@/lib/resume-format";
-import { hasAiProviderKey, readLocalSecrets, saveDeepSeekApiKey, saveOpenAiApiKey } from "@/lib/secrets";
+import { hasAiProviderAccess, readLocalSecrets, saveDeepSeekApiKey, saveOpenAiApiKey } from "@/lib/secrets";
 import { queueResumeParse, queueSearchReindex } from "@/lib/background-queue";
 import { deleteApplicationRecord, deleteResumeRecord } from "@/lib/delete-records";
 import { isCloudDeployment } from "@/lib/deployment";
@@ -495,7 +496,7 @@ export async function importResume(_: FormState, formData: FormData): Promise<Fo
     };
   }
   const fallbackContent = parseResumeText(originalText);
-  const shouldQueueAi = Boolean(settings?.aiEnabled && (settings.workerEnabled ?? true) && await hasAiProviderKey(settings.aiProvider, user.id));
+  const shouldQueueAi = Boolean(settings?.aiEnabled && (settings.workerEnabled ?? true) && await hasAiProviderAccess(settings.aiProvider, user.id));
   let resumeId: string;
   let sourceVersionId: string;
   try {
@@ -786,7 +787,7 @@ export async function saveAiSettings(_: FormState, formData: FormData): Promise<
   const user = await getCurrentUser();
   if (!user) return { error: locale === "zh" ? "本地工作区尚未初始化。" : "The local workspace is not initialized." };
   const enabled = formData.get("aiEnabled") === "on";
-  const keyConfigured = await hasAiProviderKey(parsed.data.aiProvider, user.id);
+  const keyConfigured = await hasAiProviderAccess(parsed.data.aiProvider, user.id);
   const providerName = parsed.data.aiProvider === "openai" ? "OpenAI" : "DeepSeek";
   if (enabled && !parsed.data.apiKey && !keyConfigured) return { error: locale === "zh" ? `启用 AI 前需要填写 ${providerName} API Key。` : `Enter a ${providerName} API key before enabling AI.` };
 
@@ -804,10 +805,8 @@ export async function saveAiSettings(_: FormState, formData: FormData): Promise<
   if (parsed.data.apiKey) await saveKey(parsed.data.apiKey, user.id);
   if (current) await db.update(appSettings).set(values).where(eq(appSettings.id, current.id)).run();
   else await db.insert(appSettings).values({ userId: user.id, ...values }).run();
-  revalidatePath("/settings");
-  revalidatePath("/profile");
-  revalidatePath("/resumes");
-  revalidatePath("/matches");
+  if (isCloudDeployment) await revokeAgentBridge(user.id);
+  revalidatePath("/", "layout");
   return {
     success: locale === "zh"
       ? `AI 设置已保存${isCloudDeployment ? "到账户" : "在本机"}。`

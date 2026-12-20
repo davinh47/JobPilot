@@ -6,7 +6,7 @@ import { agentRuns, appSettings } from "@/db/schema";
 import { clearAssistantContext, loadAssistantContext, markAssistantContextRead } from "@/lib/assistant-context";
 import { getCurrentUser } from "@/lib/current-user";
 import { assistantResponseSchema, assistantResumeSyncDraftSchema } from "@/lib/jobpilot-assistant";
-import { hasAiProviderKey } from "@/lib/secrets";
+import { hasAiProviderAccess } from "@/lib/secrets";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +47,7 @@ export async function GET() {
     )).orderBy(desc(agentRuns.createdAt)).limit(12).all(),
   ]);
   const aiEnabled = settings?.aiEnabled
-    ? await hasAiProviderKey(settings.aiProvider, user.id)
+    ? await hasAiProviderAccess(settings.aiProvider, user.id)
     : false;
   const tasks = recentRuns.map((run) => {
     const result = persistedAssistantResultSchema.safeParse(run.outputJson?.assistantResult);

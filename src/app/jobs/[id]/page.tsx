@@ -11,7 +11,7 @@ import { listingStatusLabels } from "@/lib/constants";
 import { formatLocaleDate, getLocale, pick } from "@/lib/i18n";
 import { scheduleInterview } from "@/app/interviews/actions";
 import { verifyJobListing } from "./actions";
-import { readLocalSecrets } from "@/lib/secrets";
+import { hasAiProviderAccess } from "@/lib/secrets";
 import { createBasicInterviewPack, createSafeTailoredResume } from "./workflow-actions";
 import { CoverLetterGenerateForm } from "@/components/cover-letter-generate-form";
 import { ConfirmDeleteButton } from "@/components/confirm-delete-button";
@@ -26,45 +26,42 @@ export default async function JobDetailPage({ params, searchParams }: { params: 
   const locale = await getLocale();
   const user = await getCurrentUser();
   if (!user) notFound();
-  const [batched, secrets] = await Promise.all([
-    queryBatch([
-      db.select({ job: jobs, application: applications })
-        .from(jobs)
-        .leftJoin(applications, and(eq(applications.jobId, jobs.id), eq(applications.userId, user.id)))
-        .where(and(eq(jobs.id, id), eq(jobs.ownerUserId, user.id)))
-        .limit(1),
-      db.select().from(jobMatches).where(and(eq(jobMatches.jobId, id), eq(jobMatches.userId, user.id))).orderBy(desc(jobMatches.createdAt)).limit(1),
-      db.select().from(applicationStatuses).where(eq(applicationStatuses.userId, user.id)).orderBy(asc(applicationStatuses.position)),
-      db.select().from(appSettings).where(eq(appSettings.userId, user.id)).limit(1),
-      db.select({ event: applicationEvents })
-        .from(applicationEvents)
-        .innerJoin(applications, eq(applicationEvents.applicationId, applications.id))
-        .where(and(eq(applications.userId, user.id), eq(applications.jobId, id)))
-        .orderBy(asc(applicationEvents.occurredAt)),
-      db.select({ material: materials })
-        .from(materials)
-        .innerJoin(applications, eq(materials.applicationId, applications.id))
-        .where(and(eq(applications.userId, user.id), eq(applications.jobId, id), eq(materials.materialType, "cover_letter")))
-        .orderBy(asc(materials.createdAt)),
-      db.select({ status: backgroundJobs.status, payloadJson: backgroundJobs.payloadJson })
-        .from(backgroundJobs)
-        .where(and(eq(backgroundJobs.userId, user.id), eq(backgroundJobs.jobType, "job_match"), or(eq(backgroundJobs.status, "queued"), eq(backgroundJobs.status, "running"))))
-        .orderBy(desc(backgroundJobs.createdAt))
-        .limit(20),
-      db.select({ status: backgroundJobs.status, payloadJson: backgroundJobs.payloadJson })
-        .from(backgroundJobs)
-        .where(and(eq(backgroundJobs.userId, user.id), eq(backgroundJobs.jobType, "cover_letter"), or(eq(backgroundJobs.status, "queued"), eq(backgroundJobs.status, "running"))))
-        .orderBy(desc(backgroundJobs.createdAt))
-        .limit(20),
-    ]),
-    readLocalSecrets(user.id),
+  const batched = await queryBatch([
+    db.select({ job: jobs, application: applications })
+      .from(jobs)
+      .leftJoin(applications, and(eq(applications.jobId, jobs.id), eq(applications.userId, user.id)))
+      .where(and(eq(jobs.id, id), eq(jobs.ownerUserId, user.id)))
+      .limit(1),
+    db.select().from(jobMatches).where(and(eq(jobMatches.jobId, id), eq(jobMatches.userId, user.id))).orderBy(desc(jobMatches.createdAt)).limit(1),
+    db.select().from(applicationStatuses).where(eq(applicationStatuses.userId, user.id)).orderBy(asc(applicationStatuses.position)),
+    db.select().from(appSettings).where(eq(appSettings.userId, user.id)).limit(1),
+    db.select({ event: applicationEvents })
+      .from(applicationEvents)
+      .innerJoin(applications, eq(applicationEvents.applicationId, applications.id))
+      .where(and(eq(applications.userId, user.id), eq(applications.jobId, id)))
+      .orderBy(asc(applicationEvents.occurredAt)),
+    db.select({ material: materials })
+      .from(materials)
+      .innerJoin(applications, eq(materials.applicationId, applications.id))
+      .where(and(eq(applications.userId, user.id), eq(applications.jobId, id), eq(materials.materialType, "cover_letter")))
+      .orderBy(asc(materials.createdAt)),
+    db.select({ status: backgroundJobs.status, payloadJson: backgroundJobs.payloadJson })
+      .from(backgroundJobs)
+      .where(and(eq(backgroundJobs.userId, user.id), eq(backgroundJobs.jobType, "job_match"), or(eq(backgroundJobs.status, "queued"), eq(backgroundJobs.status, "running"))))
+      .orderBy(desc(backgroundJobs.createdAt))
+      .limit(20),
+    db.select({ status: backgroundJobs.status, payloadJson: backgroundJobs.payloadJson })
+      .from(backgroundJobs)
+      .where(and(eq(backgroundJobs.userId, user.id), eq(backgroundJobs.jobType, "cover_letter"), or(eq(backgroundJobs.status, "queued"), eq(backgroundJobs.status, "running"))))
+      .orderBy(desc(backgroundJobs.createdAt))
+      .limit(20),
   ]);
   const [rows, matches, statuses, aiSettingsRows, eventRows, materialRows, matchJobs, coverLetterJobs] = batched;
   const row = rows[0];
   if (!row) notFound();
   const match = matches[0];
   const aiSettings = aiSettingsRows[0];
-  const keyConfigured = Boolean(aiSettings?.aiProvider === "openai" ? secrets.openaiApiKey : secrets.deepseekApiKey);
+  const aiReady = Boolean(aiSettings?.aiEnabled && await hasAiProviderAccess(aiSettings.aiProvider, user.id));
   const events = eventRows.map(({ event }) => event);
   const coverLetters = materialRows.map(({ material }) => material);
   const matchQueued = matchJobs.some((job) => job.payloadJson.jobId === row.job.id);
@@ -78,7 +75,7 @@ export default async function JobDetailPage({ params, searchParams }: { params: 
         <div className="header-actions">
           {row.job.canonicalUrl ? <a className="button button-secondary" href={row.job.canonicalUrl} rel="noreferrer" target="_blank">{pick(locale, "原始岗位", "Original listing")}<ArrowUpRight size={16} /></a> : null}
           {row.job.canonicalUrl ? <form action={verifyJobListing}><input name="jobId" type="hidden" value={row.job.id} /><button className="button button-secondary"><RefreshCw size={16} />{pick(locale, "核验有效性", "Verify listing")}</button></form> : null}
-          <JobMatchButton enabled={Boolean(aiSettings?.aiEnabled && keyConfigured && aiSettings.workerEnabled !== false)} hasMatch={Boolean(match?.modelName)} initiallyQueued={matchQueued} jobId={row.job.id} locale={locale} />
+          <JobMatchButton enabled={aiReady && aiSettings?.workerEnabled !== false} hasMatch={Boolean(match?.modelName)} initiallyQueued={matchQueued} jobId={row.job.id} locale={locale} />
         </div>
       </header>
 
@@ -128,7 +125,7 @@ export default async function JobDetailPage({ params, searchParams }: { params: 
             {coverLetter === "no-resume" ? <p className="form-error">{pick(locale, "没有找到可用于生成的简历版本。", "No resume version is available for generation.")}</p> : null}
             {coverLetter === "language-missing" ? <p className="form-error">{pick(locale, `没有找到${outputLanguage === "zh" ? "中文" : "英文"}简历。求职信的正文和寄件人信息必须使用同语言简历，请先导入、创建或同步对应版本。`, `No ${outputLanguage === "zh" ? "Chinese" : "English"} resume was found. The letter body and sender details must use a resume in the same language.`)}</p> : null}
             {tailored === "language-missing" ? <p className="form-error">{pick(locale, `没有找到${outputLanguage === "zh" ? "中文" : "英文"}基础简历。安全定制不会自动翻译，请先导入或创建对应语言的简历。`, `No ${outputLanguage === "zh" ? "Chinese" : "English"} base resume was found. Safe tailoring does not translate automatically; import or create one in that language first.`)}</p> : null}
-            <div className="action-list"><CoverLetterGenerateForm enabled={Boolean(row.application && aiSettings?.aiEnabled && keyConfigured)} jobId={row.job.id} locale={locale} /><form action={createSafeTailoredResume}><input name="jobId" type="hidden" value={row.job.id} /><details className="generation-menu"><summary aria-disabled={!row.application}><FilePenLine size={17} />{pick(locale, "创建安全定制简历", "Create safe tailored resume")}</summary><div><button disabled={!row.application} name="outputLanguage" value="zh">{pick(locale, "中文版", "Chinese")}</button><button disabled={!row.application} name="outputLanguage" value="en">{pick(locale, "英文版", "English")}</button></div></details></form><form action={createBasicInterviewPack}><input name="jobId" type="hidden" value={row.job.id} /><details className="generation-menu"><summary aria-disabled={!row.application}><Sparkles size={17} />{pick(locale, "创建基础面试包", "Create basic interview pack")}</summary><div><button disabled={!row.application} name="outputLanguage" value="zh">{pick(locale, "中文版", "Chinese")}</button><button disabled={!row.application} name="outputLanguage" value="en">{pick(locale, "英文版", "English")}</button></div></details></form></div>
+            <div className="action-list"><CoverLetterGenerateForm enabled={Boolean(row.application && aiReady)} jobId={row.job.id} locale={locale} /><form action={createSafeTailoredResume}><input name="jobId" type="hidden" value={row.job.id} /><details className="generation-menu"><summary aria-disabled={!row.application}><FilePenLine size={17} />{pick(locale, "创建安全定制简历", "Create safe tailored resume")}</summary><div><button disabled={!row.application} name="outputLanguage" value="zh">{pick(locale, "中文版", "Chinese")}</button><button disabled={!row.application} name="outputLanguage" value="en">{pick(locale, "英文版", "English")}</button></div></details></form><form action={createBasicInterviewPack}><input name="jobId" type="hidden" value={row.job.id} /><details className="generation-menu"><summary aria-disabled={!row.application}><Sparkles size={17} />{pick(locale, "创建基础面试包", "Create basic interview pack")}</summary><div><button disabled={!row.application} name="outputLanguage" value="zh">{pick(locale, "中文版", "Chinese")}</button><button disabled={!row.application} name="outputLanguage" value="en">{pick(locale, "英文版", "English")}</button></div></details></form></div>
             {coverLetters.length ? <div className="material-link-list">{coverLetters.map((material) => <Link href={`/materials/${material.id}`} key={material.id}><FileText size={15} /><span><strong>{material.title}</strong><small>{material.status === "ready" ? pick(locale, "已确认", "Ready") : pick(locale, "草稿", "Draft")} · {formatLocaleDate(material.updatedAt, locale)}</small></span><ArrowRight size={14} /></Link>)}</div> : null}
           </section>
         </aside>

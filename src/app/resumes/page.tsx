@@ -8,7 +8,7 @@ import { appSettings, backgroundJobs, candidateProfiles, resumes, resumeVersions
 import { ResumeLanguageRow, type ResumeLanguageVariant } from "@/components/resume-language-row";
 import { formatLocaleDate, getLocale, pick } from "@/lib/i18n";
 import { getCurrentUser } from "@/lib/current-user";
-import { readLocalSecrets } from "@/lib/secrets";
+import { hasAiProviderAccess } from "@/lib/secrets";
 import { ensureResumeLanguageGroups } from "@/lib/resume-language-groups";
 
 export const dynamic = "force-dynamic";
@@ -16,31 +16,26 @@ export const dynamic = "force-dynamic";
 export default async function ResumesPage() {
   const locale = await getLocale();
   const user = await getCurrentUser();
-  const [batched, secrets] = user ? await Promise.all([
-    queryBatch([
-      db.select().from(resumes).where(eq(resumes.userId, user.id)).orderBy(desc(resumes.updatedAt)),
-      db.select().from(appSettings).where(eq(appSettings.userId, user.id)).limit(1),
-      db.select().from(backgroundJobs).where(and(eq(backgroundJobs.userId, user.id), eq(backgroundJobs.jobType, "resume_translate"), or(eq(backgroundJobs.status, "queued"), eq(backgroundJobs.status, "running")))),
-      db.select({ resumeId: resumes.id, versionType: resumeVersions.versionType })
-        .from(resumes)
-        .leftJoin(resumeVersions, eq(resumes.currentVersionId, resumeVersions.id))
-        .where(eq(resumes.userId, user.id)),
-      db.select({ analyzedAt: candidateProfiles.analyzedAt, profileJson: candidateProfiles.profileJson })
-        .from(candidateProfiles)
-        .where(eq(candidateProfiles.userId, user.id))
-        .limit(1),
-    ]),
-    readLocalSecrets(user.id),
-  ]) : [[[], [], [], [], []], {}];
+  const batched = user ? await queryBatch([
+    db.select().from(resumes).where(eq(resumes.userId, user.id)).orderBy(desc(resumes.updatedAt)),
+    db.select().from(appSettings).where(eq(appSettings.userId, user.id)).limit(1),
+    db.select().from(backgroundJobs).where(and(eq(backgroundJobs.userId, user.id), eq(backgroundJobs.jobType, "resume_translate"), or(eq(backgroundJobs.status, "queued"), eq(backgroundJobs.status, "running")))),
+    db.select({ resumeId: resumes.id, versionType: resumeVersions.versionType })
+      .from(resumes)
+      .leftJoin(resumeVersions, eq(resumes.currentVersionId, resumeVersions.id))
+      .where(eq(resumes.userId, user.id)),
+    db.select({ analyzedAt: candidateProfiles.analyzedAt, profileJson: candidateProfiles.profileJson })
+      .from(candidateProfiles)
+      .where(eq(candidateProfiles.userId, user.id))
+      .limit(1),
+  ]) : [[], [], [], [], []];
   const [items, settingsRows, activeTranslations, versionRows, profileRows] = batched;
   if (user && items.some((resume) => !resume.language || !resume.resumeGroupId)) {
     await ensureResumeLanguageGroups(user.id);
     redirect("/resumes");
   }
   const settings = settingsRows[0];
-  const aiReady = Boolean(settings?.aiEnabled && (
-    settings.aiProvider === "openai" ? secrets.openaiApiKey : secrets.deepseekApiKey
-  ));
+  const aiReady = Boolean(settings?.aiEnabled && await hasAiProviderAccess(settings.aiProvider, user?.id));
   const profileAnalyzed = Boolean(profileRows[0]?.analyzedAt && profileRows[0]?.profileJson);
   const currentVersionTypes = new Map<string, (typeof versionRows)[number]["versionType"]>();
   for (const row of versionRows) {

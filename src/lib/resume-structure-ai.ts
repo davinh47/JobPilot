@@ -1,3 +1,4 @@
+import { aiProviderName } from "@/lib/ai-provider-config";
 import { z } from "zod";
 import { requestStructuredAiJson } from "@/lib/ai-provider";
 import { aiModelCapabilities } from "@/lib/ai-models";
@@ -431,7 +432,7 @@ export async function structureResumeTextWithAi({
   const normalizedSource = sourceText.normalize("NFKC").replace(/\r/g, "").trim();
   const sourceLines = normalizedSource.split("\n").map((text, index) => ({ id: index + 1, text: text.trim() })).filter((line) => line.text);
   const isDeepSeek = provider === "deepseek";
-  const providerCapabilities = aiModelCapabilities(isDeepSeek ? "deepseek" : "openai", model);
+  const providerCapabilities = aiModelCapabilities(provider, model);
   const chunkTokenLimit = Math.min(isDeepSeek ? 12_000 : 18_000, Math.floor(providerCapabilities.structuredInputTokens / 4));
   const chunks = splitResumeSource(sourceLines, chunkTokenLimit);
   const partialResults: ResumeStructureAiResult[] = [];
@@ -448,7 +449,7 @@ export async function structureResumeTextWithAi({
   };
 
   async function parseChunk(chunk: SourceLine[], budgetMs: number): Promise<ParsedChunkResult[]> {
-    if (budgetMs < 4_000 || budgetRemainingMs() < 4_000) throw new Error(`${isDeepSeek ? "DeepSeek" : "OpenAI"} request timed out.`);
+    if (budgetMs < 4_000 || budgetRemainingMs() < 4_000) throw new Error(`${aiProviderName(provider)} request timed out.`);
     try {
       const targetSectionDescriptor = targetSections?.length
         ? `<TARGET_SECTIONS>\n${JSON.stringify(targetSections.map((section) => ({

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cleanAgentBridge } from "@/lib/agent-bridge";
 import { runWorkerOnce, scheduleDueJobs } from "@/worker/service";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +13,7 @@ export async function GET(request: Request) {
   }
 
   const startedAt = Date.now();
+  await cleanAgentBridge();
   await scheduleDueJobs();
   const completed = [];
   while (Date.now() - startedAt < 180_000) {

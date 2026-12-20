@@ -15,7 +15,7 @@ import { createResumeEntry, isPlatformResume, normalizePlatformResume, renderRes
 import { queueSearchReindex } from "@/lib/background-queue";
 import { aiLanguageInstruction } from "@/lib/i18n";
 import { appendResumeVersionTx, ResumeVersionConflictError } from "@/lib/resume-versions";
-import { hasAiProviderKey } from "@/lib/secrets";
+import { hasAiProviderAccess } from "@/lib/secrets";
 import { assistantPromptMessages, loadAssistantContext, persistAssistantExchange, prepareAssistantTurn } from "@/lib/assistant-context";
 
 const chatInputSchema = z.object({
@@ -157,7 +157,7 @@ export async function askJobPilotAssistant(input: { messages: AssistantChatMessa
     await persistAssistantExchange({ userId: user.id, state: turnContext, response, locale: checked.data.locale });
     return { ok: true as const, response, ...extra };
   };
-  const aiAvailable = Boolean(settings?.aiEnabled && await hasAiProviderKey(settings.aiProvider, user.id));
+  const aiAvailable = Boolean(settings?.aiEnabled && await hasAiProviderAccess(settings.aiProvider, user.id));
   const guide = projectRequest || resumeAdviceRequest || resumeSyncRequest
     ? null
     : findOfflineAssistantGuide(latestUserMessage, checked.data.locale, aiAvailable);

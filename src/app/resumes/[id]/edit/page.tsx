@@ -8,7 +8,7 @@ import { agentRuns, applications, appSettings, backgroundJobs, jobs, resumes, re
 import { getLocale, pick } from "@/lib/i18n";
 import { isPlatformResume, normalizePlatformResume, parseResumeText } from "@/lib/resume-format";
 import { resumeOptimizationResultSchema } from "@/lib/resume-optimization";
-import { hasAiProviderKey } from "@/lib/secrets";
+import { hasAiProviderAccess } from "@/lib/secrets";
 import { getCurrentUser } from "@/lib/current-user";
 import { detectTextLanguage } from "@/lib/text-language";
 import { restoreResumeVersion } from "@/app/actions";
@@ -30,7 +30,7 @@ export default async function EditResumePage({ params, searchParams }: { params:
     db.select().from(backgroundJobs).where(and(eq(backgroundJobs.userId, resume.userId), eq(backgroundJobs.jobType, "resume_parse"))).orderBy(desc(backgroundJobs.createdAt)).limit(50).all(),
   ]);
   const resumeParseJob = recentResumeParseJobs.find((job) => job.payloadJson.resumeId === resume.id);
-  const keyConfigured = await hasAiProviderKey(settings?.aiProvider ?? "deepseek", resume.userId);
+  const keyConfigured = await hasAiProviderAccess(settings?.aiProvider ?? "deepseek", resume.userId);
   const content = normalizePlatformResume(version && isPlatformResume(version.structuredContentJson) ? version.structuredContentJson : parseResumeText(resume.originalText ?? ""));
   const resumeLanguage = resume.language ?? detectTextLanguage(version?.renderedText ?? "");
   const jobOptions = applicationJobs.map((job) => ({ id: job.id, label: `${job.companyName} · ${job.title}` }));

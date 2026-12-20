@@ -11,7 +11,7 @@ import { friendlyAgentError } from "@/lib/agent-errors";
 import { isPlatformResume, normalizePlatformResume, renderResumeText, type PlatformResume } from "@/lib/resume-format";
 import { aiLanguageInstruction } from "@/lib/i18n";
 import { getCurrentUser } from "@/lib/current-user";
-import { hasAiProviderKey } from "@/lib/secrets";
+import { hasAiProviderAccess } from "@/lib/secrets";
 import { selectAiModel } from "@/lib/ai-models";
 import { promptVersion } from "@/lib/prompt-registry";
 
@@ -40,7 +40,7 @@ async function contextForResume(resumeId: string, locale: "zh" | "en") {
   if (!resume) return { error: locale === "zh" ? "找不到这份简历。" : "Resume not found." } as const;
   const settings = await db.select().from(appSettings).where(eq(appSettings.userId, resume.userId)).get();
   if (!settings?.aiEnabled) return { error: locale === "zh" ? "请先在设置中开启 AI 辅助。" : "Enable AI assistance in Settings first." } as const;
-  if (!await hasAiProviderKey(settings.aiProvider, resume.userId)) return { error: locale === "zh" ? "请先为当前 AI 提供商配置 API Key。" : "Configure an API key for the selected AI provider first." } as const;
+  if (!await hasAiProviderAccess(settings.aiProvider, resume.userId)) return { error: locale === "zh" ? "请在设置中检查 API Key 或 Agent 连接。" : "Check your API key or agent connection in Settings." } as const;
   return { resume, settings, userId: resume.userId } as const;
 }
 
@@ -49,7 +49,7 @@ async function contextForResumeDraft(locale: "zh" | "en") {
   if (!user) return { error: locale === "zh" ? "本地工作区尚未初始化。" : "The local workspace is not initialized." } as const;
   const settings = await db.select().from(appSettings).where(eq(appSettings.userId, user.id)).get();
   if (!settings?.aiEnabled) return { error: locale === "zh" ? "请先在设置中开启 AI 辅助。" : "Enable AI assistance in Settings first." } as const;
-  if (!await hasAiProviderKey(settings.aiProvider, user.id)) return { error: locale === "zh" ? "请先为当前 AI 提供商配置 API Key。" : "Configure an API key for the selected AI provider first." } as const;
+  if (!await hasAiProviderAccess(settings.aiProvider, user.id)) return { error: locale === "zh" ? "请在设置中检查 API Key 或 Agent 连接。" : "Check your API key or agent connection in Settings." } as const;
   return { resume: null, settings, userId: user.id } as const;
 }
 
@@ -66,7 +66,7 @@ export async function requestResumeTranslation(formData: FormData) {
     db.select().from(appSettings).where(eq(appSettings.userId, user.id)).get(),
   ]);
   if (!resume || !settings?.aiEnabled || resume.language === input.data.targetLanguage) return;
-  if (!await hasAiProviderKey(settings.aiProvider, user.id)) return;
+  if (!await hasAiProviderAccess(settings.aiProvider, user.id)) return;
   const sourceVersion = await db.select({ versionType: resumeVersions.versionType })
     .from(resumeVersions)
     .where(eq(resumeVersions.resumeId, resume.id))

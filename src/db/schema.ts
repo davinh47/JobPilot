@@ -57,6 +57,28 @@ export const appSettings = sqliteTable("app_settings", {
   updatedAt: updatedAt(),
 }, (table) => [uniqueIndex("app_settings_user_idx").on(table.userId)]);
 
+// One user-initiated, expiring desktop session per account. Never store CLI credentials.
+export const agentBridges = sqliteTable("agent_bridges", {
+  id: id(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }).unique(),
+  provider: text("provider", { enum: ["codex", "workbuddy"] }).notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  pairedAt: integer("paired_at", { mode: "timestamp_ms" }),
+  lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
+  expiresAt: timestamp("expires_at"),
+});
+
+export const agentMessages = sqliteTable("agent_messages", {
+  id: id(),
+  bridgeId: text("bridge_id").notNull().references(() => agentBridges.id, { onDelete: "cascade" }),
+  state: text("state", { enum: ["pending", "running", "complete", "failed"] }).notNull().default("pending"),
+  payload: text("payload").notNull(),
+  expiresAt: timestamp("expires_at"),
+}, (table) => [
+  index("agent_messages_pending_idx").on(table.bridgeId, table.state, table.expiresAt),
+  index("agent_messages_expiry_idx").on(table.expiresAt),
+]);
+
 export const userSecrets = sqliteTable("user_secrets", {
   id: id(),
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),

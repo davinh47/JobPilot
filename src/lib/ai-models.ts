@@ -1,5 +1,5 @@
 import type { appSettings } from "@/db/schema";
-import type { AiProvider } from "@/lib/ai-provider-config";
+import { isAgentProvider, type AiProvider, type ApiProvider } from "@/lib/ai-provider-config";
 
 export type AiTaskTier = "lightweight" | "balanced" | "complex" | "web";
 export type AiModelStrategy = "economy" | "balanced" | "quality" | "fixed";
@@ -11,21 +11,44 @@ export type AiModelCapabilities = {
   defaultTimeoutMs: number;
 };
 
+export const aiModelOptions = {
+  openai: [
+    "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.2-astra",
+    "gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol",
+  ],
+  deepseek: ["deepseek-v4-flash", "deepseek-v4-pro"],
+} as const;
+
+export function modelLabel(model: string) {
+  return model.replace(/^gpt-/, "GPT-").replace(/^deepseek-v/, "DeepSeek V")
+    .replace(/-([a-z]+)$/, (_, name: string) => " " + name.charAt(0).toUpperCase() + name.slice(1));
+}
+
 const modelCapabilities: Record<string, AiModelCapabilities> = {
-  "gpt-5.6-luna": { contextWindowTokens: 1_050_000, maxOutputTokens: 128_000, structuredInputTokens: 180_000, defaultTimeoutMs: 120_000 },
-  "gpt-5.6-terra": { contextWindowTokens: 1_050_000, maxOutputTokens: 128_000, structuredInputTokens: 180_000, defaultTimeoutMs: 150_000 },
-  "gpt-5.6-sol": { contextWindowTokens: 1_050_000, maxOutputTokens: 128_000, structuredInputTokens: 180_000, defaultTimeoutMs: 180_000 },
+  ...Object.fromEntries(aiModelOptions.openai.map((id) => [id, {
+    contextWindowTokens: 1_050_000, maxOutputTokens: 128_000, structuredInputTokens: 180_000,
+    defaultTimeoutMs: id.endsWith("luna") ? 120_000 : id.endsWith("terra") ? 150_000 : 180_000,
+  }])),
   "deepseek-v4-flash": { contextWindowTokens: 1_000_000, maxOutputTokens: 384_000, structuredInputTokens: 120_000, defaultTimeoutMs: 120_000 },
   "deepseek-v4-pro": { contextWindowTokens: 1_000_000, maxOutputTokens: 384_000, structuredInputTokens: 120_000, defaultTimeoutMs: 180_000 },
 };
 
+const agentLimits = { contextWindowTokens: 64_000, maxOutputTokens: 8_000, structuredInputTokens: 40_000, defaultTimeoutMs: 180_000 };
 const providerFallbackCapabilities: Record<AiProvider, AiModelCapabilities> = {
+  codex: agentLimits,
+  workbuddy: agentLimits,
   openai: { contextWindowTokens: 128_000, maxOutputTokens: 16_000, structuredInputTokens: 80_000, defaultTimeoutMs: 120_000 },
   deepseek: { contextWindowTokens: 64_000, maxOutputTokens: 8_000, structuredInputTokens: 40_000, defaultTimeoutMs: 120_000 },
 };
 
-const modelTiers: Record<AiProvider, Record<AiTaskTier, string>> = {
+const modelTiers: Record<ApiProvider | "legacyOpenAi", Record<AiTaskTier, string>> = {
   openai: {
+    lightweight: "gpt-6-luna",
+    balanced: "gpt-6.2-sol",
+    complex: "gpt-6.3-astra",
+    web: "gpt-6.3-astra",
+  },
+  legacyOpenAi: {
     lightweight: "gpt-5.6-luna",
     balanced: "gpt-5.6-terra",
     complex: "gpt-5.6-sol",
@@ -39,15 +62,11 @@ const modelTiers: Record<AiProvider, Record<AiTaskTier, string>> = {
   },
 };
 
-export const aiModelOptions = {
-  openai: ["gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.6-sol"],
-  deepseek: ["deepseek-v4-flash", "deepseek-v4-pro"],
-} as const;
-
 type Settings = Pick<typeof appSettings.$inferSelect, "aiProvider" | "aiModel" | "aiModelStrategy">;
 
 export function selectAiModel(settings: Settings, taskTier: AiTaskTier) {
-  const provider: AiProvider = settings.aiProvider === "openai" ? "openai" : "deepseek";
+  if (isAgentProvider(settings.aiProvider)) return defaultAiModel(settings.aiProvider);
+  const provider: ApiProvider = settings.aiProvider === "openai" ? "openai" : "deepseek";
   const selectedModel = (aiModelOptions[provider] as readonly string[]).includes(settings.aiModel)
     ? settings.aiModel
     : defaultAiModel(provider);
@@ -59,13 +78,16 @@ export function selectAiModel(settings: Settings, taskTier: AiTaskTier) {
     : settings.aiModelStrategy === "quality"
       ? normalizedTier === "lightweight" ? "balanced" : "complex"
       : normalizedTier;
-  return modelTiers[provider][routedTier];
+  const tiers = provider === "openai" && selectedModel.startsWith("gpt-5.6-") ? modelTiers.legacyOpenAi : modelTiers[provider];
+  return tiers[routedTier];
 }
 
 export function defaultAiModel(provider: AiProvider) {
-  return modelTiers[provider].balanced;
+  return isAgentProvider(provider) ? provider + "-default" : modelTiers[provider].balanced;
 }
 
-export function aiModelCapabilities(provider: AiProvider, model: string) {
+export function aiModelCapabilities(provider: string, model: string) {
+  if (isAgentProvider(provider)) return agentLimits;
+  if (provider !== "openai" && provider !== "deepseek") throw new Error("Unsupported AI provider");
   return modelCapabilities[model] ?? providerFallbackCapabilities[provider];
 }

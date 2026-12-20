@@ -1,3 +1,4 @@
+import { aiProviderName } from "@/lib/ai-provider-config";
 import Link from "next/link";
 import { and, desc, eq } from "drizzle-orm";
 import { ArrowRight, Brain, CheckCircle2, Plus, Settings2, UserRound } from "lucide-react";
@@ -59,7 +60,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   const profileAnalysisPending = analysisJobs.some((job) => job.status === "queued" || job.status === "running");
   const analysis = candidateAnalysisSchema.safeParse(profile?.profileJson).data;
   const canAnalyze = Boolean(settings?.aiEnabled && resumeRows.length);
-  const providerName = settings?.aiProvider === "openai" ? "OpenAI" : "DeepSeek";
+  const providerName = aiProviderName(settings?.aiProvider ?? "deepseek");
   return <div className="page-shell narrow-page"><header className="page-header"><div><h1>{pick(locale, "个人档案", "Candidate profile")}</h1><p className="page-description">{pick(locale, "当前主简历和你主动补充的信息是 JobPilot 的权威事实来源；AI 只负责整理与分析，不会要求你重复确认已有内容。", "Your current primary resume and the information you explicitly provide are JobPilot's authoritative sources. AI organizes and analyzes them without asking you to reconfirm existing facts.")}</p></div></header>
     <section className="profile-analysis-section"><div className="section-heading"><div><div className="profile-analysis-kicker"><span className={`profile-analysis-state ${profile?.analyzedAt ? "active" : ""}`}>{profile?.analyzedAt ? pick(locale, "已分析", "Analyzed") : pick(locale, "待分析", "Not analyzed")}</span></div><h2>{analysis?.headline ?? pick(locale, "分析候选人画像", "Analyze candidate profile")}</h2></div></div>
       <form action={analyzeProfileAction} className="profile-context-form"><input name="locale" type="hidden" value={locale} /><label>{pick(locale, "你补充的事实与偏好", "Facts and preferences you provide")}<textarea defaultValue={profile?.userContext ?? ""} name="userContext" placeholder={pick(locale, "可补充职业方向、偏好的团队环境、简历未写出的技能或其他真实情况。这些内容会和主简历一样作为你的事实来源。", "Add career direction, preferred team environment, skills not written in the resume, or other factual context. JobPilot treats this as an authoritative source alongside your primary resume.")} rows={5} /></label><ProfileAnalysisActions analyzeLabel={analysis ? pick(locale, "重新分析", "Analyze again") : pick(locale, `用 ${providerName} 分析`, `Analyze with ${providerName}`)} analyzePendingLabel={analysis ? pick(locale, "正在后台分析…", "Analyzing in background…") : pick(locale, "正在后台分析…", "Analyzing in background…")} backgroundPending={profileAnalysisPending} canAnalyze={canAnalyze} saveLabel={pick(locale, "仅保存补充信息", "Save context")} savePendingLabel={pick(locale, "正在保存…", "Saving…")} /></form>

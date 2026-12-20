@@ -7,7 +7,7 @@ import { db } from "@/db";
 import { appSettings, jobs } from "@/db/schema";
 import { getCurrentUser } from "@/lib/current-user";
 import { queueJobMatch } from "@/lib/background-queue";
-import { hasAiProviderKey } from "@/lib/secrets";
+import { hasAiProviderAccess } from "@/lib/secrets";
 
 export async function analyzeJobMatch(input: { jobId: string; locale: "zh" | "en" }) {
   const checked = z.object({ jobId: z.string().uuid(), locale: z.enum(["zh", "en"]) }).safeParse(input);
@@ -19,8 +19,8 @@ export async function analyzeJobMatch(input: { jobId: string; locale: "zh" | "en
     db.select().from(appSettings).where(eq(appSettings.userId, user.id)).get(),
   ]);
   if (!job) return { ok: false as const, error: checked.data.locale === "en" ? "Job not found." : "找不到这个岗位。" };
-  if (!settings?.aiEnabled || !await hasAiProviderKey(settings.aiProvider, user.id)) {
-    return { ok: false as const, error: checked.data.locale === "en" ? "Enable AI and configure the selected provider key first." : "请先开启 AI 并配置当前提供商的 API Key。" };
+  if (!settings?.aiEnabled || !await hasAiProviderAccess(settings.aiProvider, user.id)) {
+    return { ok: false as const, error: checked.data.locale === "en" ? "Enable AI and check your API key or agent connection in Settings." : "请在设置中开启 AI 并检查 API Key 或 Agent 连接。" };
   }
   if (settings.workerEnabled === false) {
     return { ok: false as const, error: checked.data.locale === "en" ? "Background jobs are disabled. Enable them in Sources & automation first." : "后台任务已关闭，请先在“岗位来源与自动化”中开启。" };

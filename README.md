@@ -35,7 +35,7 @@ It works as a useful resume editor and application tracker without AI. When AI a
 
 ## v0.3.0 — Focus workspace
 
-A redesigned workspace with horizontal navigation, a focused job list and detail view, a three-pane saved-resume editor on wide screens, and a unified responsive interface. Application tracking now includes an on-demand flow diagram based on saved status history, with separated branches, readable labels, and SVG export. Existing job, resume, AI, and application workflows remain available.
+A redesigned workspace with horizontal navigation, a focused job list and detail view, a three-pane saved-resume editor on wide screens, and a unified responsive interface. Application tracking now includes an on-demand flow diagram based on saved status history, with separated branches, labels that adapt to the viewport, and full-size SVG export. Existing job, resume, AI, and application workflows remain available.
 
 See the [release notes](CHANGELOG.md) and [design system](DESIGN.md).
 
@@ -89,7 +89,7 @@ Original uploads are never overwritten. Each resume keeps its first JobPilot rev
 - Node.js 20.9 or newer
 - npm 10 or newer
 - macOS, Linux, or Windows
-- Optional: an OpenAI or DeepSeek API key for AI-assisted features
+- Optional AI assistance with an OpenAI or DeepSeek API key or a signed-in desktop agent
 
 ### Install
 
@@ -116,12 +116,22 @@ The command is idempotent and creates a clearly labeled fictional resume, role, 
 
 ### Configure AI (optional)
 
-1. Open **Settings**.
-2. Choose OpenAI or DeepSeek.
+1. Open **Settings → AI assistance**.
+2. For API access, choose OpenAI or DeepSeek.
 3. Choose a model and task-routing strategy. **Balanced** is the default.
 4. Enter the provider API key, test the connection, and turn on AI assistance.
 
 API keys are written to `data/secrets.json` with local file permissions set to `600`. They are not stored in browser state or committed to Git. Economy, Balanced, and Quality route tasks automatically by complexity; Fixed uses the selected model for every task.
+
+The [OpenAI Responses API](https://developers.openai.com/api/docs/models) supports GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna and GPT-6.2 Astra where enabled for your account. Choosing a model switches to Fixed. Existing GPT-5.6 configurations retain their routing. API usage is billed separately.
+
+#### Use a desktop agent
+
+Sign in to the official CLI first. For [Codex CLI](https://developers.openai.com/codex/cli/), run `codex login` and select ChatGPT. For [WorkBuddy Code](https://www.codebuddy.cn/docs/cli/cli-reference), run `codebuddy` and sign in with the same WorkBuddy account. In **Settings → Local agent**, choose your agent and click **Connect & enable**. JobPilot switches only after a successful test. The test and subsequent tasks may use plan credits. See [Codex authentication](https://developers.openai.com/codex/auth/) and [Tencent's points policy](https://www.codebuddy.cn/docs/ide/Account/pricing).
+
+- **Local** runs on `localhost` or `127.0.0.1`. Make the CLI available on the server user's PATH. JobPilot also checks standard desktop install paths on macOS. On Windows use a native `.exe` on PATH.
+- **Cloud** requires the connector. From a local checkout with dependencies installed, run `npm run agent:bridge -- codex` or `npm run agent:bridge -- workbuddy`. Get a one-time code from your own Settings, paste it into the terminal, keep it running and click **Connect & enable**. Codes expire in 5 minutes and sessions last up to 8 hours. For self-hosted Cloud, set `JOBPILOT_BRIDGE_ORIGIN` to your trusted HTTPS origin.
+- Only pair your own computer and account. Task text goes to the signed-in CLI and its provider. Credentials stay on your computer. The agent uses its default model with external tools disabled. Connection failures never trigger a paid API fallback. Disconnecting in Settings leaves the official CLI signed in.
 
 Set `NEXT_PUBLIC_GITHUB_URL` when publishing a fork so the in-app footer points to the correct repository.
 
@@ -130,6 +140,7 @@ Set `NEXT_PUBLIC_GITHUB_URL` when publishing a fork so the in-app footer points 
 | No AI | Resume editing, manual job capture, and pipeline tracking | Manual and configured deterministic sources |
 | OpenAI | Structured analysis plus hosted web research | OpenAI Responses API web search |
 | DeepSeek | Cost-conscious structured analysis and DeepSeek V4 workflows | DeepSeek native web search |
+| Codex / WorkBuddy | Resume, job analysis, cover letter and assistant tasks | Requires switching back to API mode |
 
 Provider availability, supported models, and web-search quotas depend on the provider account. JobPilot does not require a separate search API key.
 
@@ -156,7 +167,7 @@ flowchart LR
   QUEUE --> WORKER["Local worker"]
   SERVICE --> DB[("SQLite + Drizzle")]
   WORKER --> DB
-  WORKER --> MODEL["OpenAI or DeepSeek"]
+  WORKER --> MODEL["OpenAI / DeepSeek API or desktop agent"]
   MODEL --> VALIDATE["Zod schema validation"]
   VALIDATE --> SERVICE
 ```

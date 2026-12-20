@@ -34,7 +34,8 @@ export async function proxy(request: NextRequest) {
   }
   const identity = authIdentityFromClaims(data?.claims);
   const authenticated = Boolean(identity);
-  const isPublic = publicPaths.some((path) => request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(`${path}/`));
+  const isPublic = request.nextUrl.pathname === "/api/agent-bridge" ||
+    publicPaths.some((path) => request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(`${path}/`));
   if (identity) requestHeaders.set(verifiedIdentityHeader, serializeAuthIdentity(identity));
   const applyRefreshedCookies = (response: NextResponse) => {
     for (const { name, value, options } of refreshedCookies) response.cookies.set(name, value, options);

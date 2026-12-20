@@ -58,7 +58,7 @@ const contextualAssistantIntents = new Set<AssistantResponse["intent"]>([
 
 function explicitNonResumeWorkflow(message: string) {
   if (/简历|履历|resume|cv/i.test(message)) return false;
-  return /岗位发现|岗位搜索|岗位匹配|添加岗位|新增岗位|职位搜索|申请进度|申请状态|看板|面试|求职偏好|岗位偏好|自动化|公司招聘页|岗位来源|通知|(?:api|模型|deepseek|openai)\s*(?:key|设置)?|job discovery|job search|job match|add (?:a )?job|application|pipeline|interview|preference|automation|career page|notification|settings/i.test(message);
+  return /岗位发现|岗位搜索|岗位匹配|添加岗位|新增岗位|职位搜索|申请进度|申请状态|看板|面试|求职偏好|岗位偏好|自动化|公司招聘页|岗位来源|通知|(?:api|模型|deepseek|openai|codex|workbuddy)\s*(?:key|设置)?|job discovery|job search|job match|add (?:a )?job|application|pipeline|interview|preference|automation|career page|notification|settings/i.test(message);
 }
 
 function looksLikeContextualFollowUp(message: string) {
@@ -206,7 +206,7 @@ const guideDestinations = [
   { href: "/interviews" as const, words: ["面试", "interview"], zh: "面试中心用于保存面试安排、研究资料、问题和答案草稿。", en: "Interview Center stores schedules, research, questions, and answer drafts." },
   { href: "/automation" as const, words: ["岗位源", "自动搜索", "自动化", "source", "automation", "automatic search"], zh: "岗位来源与自动化页面管理公开 ATS、搜索计划、同步任务和有效性检查。", en: "Sources & automation manages public ATS connectors, search plans, sync tasks, and listing checks." },
   { href: "/profile" as const, words: ["个人档案", "用户画像", "ai画像", "profile", "candidate analysis"], zh: "个人档案汇总补充信息、AI 分析和用户确认的长期记忆。", en: "Profile contains additional context, AI analysis, and user-confirmed long-term memory." },
-  { href: "/settings" as const, words: ["api key", "deepseek", "openai", "ai设置", "ai 设置", "模型", "settings"], zh: "在设置中选择 DeepSeek 或 OpenAI 并测试 API 连接；AI 关闭时基础功能仍然可用。", en: "Settings lets you select DeepSeek or OpenAI and test the API connection. Core tools work with AI off." },
+  { href: "/settings" as const, words: ["api key", "deepseek", "openai", "codex", "workbuddy", "本机 agent", "ai设置", "ai 设置", "模型", "settings"], zh: "在设置中连接 Codex 或 WorkBuddy，也可配置并测试 OpenAI 或 DeepSeek API。关闭 AI 后仍可使用基础功能。", en: "Connect Codex or WorkBuddy in Settings, or configure an OpenAI or DeepSeek API key. Core tools work with AI off." },
   { href: "/matches" as const, words: ["岗位发现", "岗位匹配", "job discovery", "job match", "matches"], zh: "岗位发现集中显示自动找到和手动添加的岗位；加入申请进度后会从发现列表移出。", en: "Job discovery shows automatic and manual roles. A role leaves discovery after you add it to the pipeline." },
 ] as const;
 

@@ -100,7 +100,9 @@ export function buildPipelineFlow(
 export type PipelineFlow = ReturnType<typeof buildPipelineFlow>;
 export type PositionedFlowNode = FlowNode & { x: number; y: number; height: number };
 
-export function layoutPipelineFlow(flow: PipelineFlow, statusOrder: string[]) {
+export type FlowFrame = { width: number; height: number };
+
+export function layoutPipelineFlow(flow: PipelineFlow, statusOrder: string[], frame?: FlowFrame) {
   const order = new Map(statusOrder.map((status, index) => [status, index]));
   const originals = new Map(flow.nodes.map((node) => [node.id, node]));
   const children = new Map<string, FlowNode[]>();
@@ -114,10 +116,26 @@ export function layoutPipelineFlow(flow: PipelineFlow, statusOrder: string[]) {
     (order.get(a.status) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.status) ?? Number.MAX_SAFE_INTEGER) ||
     a.status.localeCompare(b.status));
 
-  const unit = flow.total ? 180 / flow.total : 0;
-  const labelHeight = 64;
-  const branchGap = 88;
-  const columnWidth = 240;
+  // Distribute the available space between the bands and their gaps. A record
+  // stopping at an internal node takes its own lane, just like a leaf.
+  const leaves = flow.nodes.filter((node) => node.currentCount === node.value).length;
+  const stops = flow.nodes.filter((node) => node.currentCount && node.currentCount < node.value).length;
+  const width = frame ? Math.min(frame.width, 160 + flow.finalColumn * 232) : 220 + flow.finalColumn * 280;
+  const compact = width / (flow.finalColumn + 1) < 160;
+  const margin = compact ? 4 : 12;
+  const barWidth = compact ? 6 : 10;
+  const lastColumn = Math.min(frame ? 142 : 196, Math.max(Math.min(70, width / 3), (width - 2 * margin) / (flow.finalColumn + 1)));
+  const columnWidth = (width - 2 * margin - lastColumn) / flow.finalColumn;
+  const labelHeight = compact ? 58 : 48;
+  const bottomPadding = 24;
+  const bandSpace = frame ? Math.max(1, frame.height - labelHeight - bottomPadding) : Infinity;
+  // An internal stop has no external label on the next column. Prioritize the
+  // space between actual branches over a gap after every single stopped lane.
+  const stopWeight = frame ? .30 : 1;
+  const gaps = Math.max(0, leaves - 1) + stops * stopWeight;
+  const branchGap = Math.min(frame ? (compact ? 48 : 54) : 70, bandSpace * .74 / Math.max(1, gaps));
+  const bandHeight = Math.min(frame ? (compact ? 88 : 126) : 180, bandSpace - gaps * branchGap);
+  const unit = flow.total ? bandHeight / flow.total : 0;
   let cursor = labelHeight;
   const positioned = new Map<string, PositionedFlowNode>();
   // Each subtree owns a disjoint vertical interval. Unlike independent column
@@ -128,23 +146,43 @@ export function layoutPipelineFlow(flow: PipelineFlow, statusOrder: string[]) {
     let top: number, bottom: number;
     if (!descendants.length) {
       top = cursor;
-      bottom = top + Math.max(52, nodeHeight);
+      bottom = top + nodeHeight;
       cursor = bottom + branchGap;
     } else {
       const stoppedTop = cursor;
-      if (node.currentCount) cursor += Math.max(52, node.currentCount * unit) + branchGap;
+      if (node.currentCount) cursor += node.currentCount * unit + branchGap * stopWeight;
       const bounds = descendants.map(place);
       top = node.currentCount ? stoppedTop : bounds[0].top;
       bottom = bounds.at(-1)!.bottom;
     }
-    positioned.set(node.id, { ...node, x: 24 + node.column * columnWidth, y: (top + bottom - nodeHeight) / 2, height: nodeHeight });
+    positioned.set(node.id, { ...node, x: margin + node.column * columnWidth, y: (top + bottom - nodeHeight) / 2, height: nodeHeight });
     return { top, bottom };
   }
   const root = originals.get("total");
   if (root) place(root);
-  const height = Math.max(320, cursor - branchGap + 40);
-  const width = Math.max(760, 24 + flow.finalColumn * columnWidth + 176);
+  const height = labelHeight + gaps * branchGap + bandHeight + bottomPadding;
+  const departure = frame ? Math.min(132, columnWidth * (compact ? .74 : .6)) : 176;
   const nodes = [...positioned.values()].sort((a, b) => a.column - b.column || a.y - b.y);
+  // Labels stay in the straight part of the band. Leave clearance for both the
+  // band and the previous terminal label if a column has many short branches.
+  const labels = new Map<string, "full" | "count">();
+  let previousColumn = -1;
+  let occupiedBottom = 0;
+  for (const node of nodes) {
+    if (previousColumn !== node.column) occupiedBottom = 0;
+    const terminal = node.currentCount === node.value;
+    const y = terminal ? node.y + node.height / 2 : node.y;
+    const clearance = y - occupiedBottom;
+    if (clearance >= (terminal ? 18 : compact && node.currentCount ? 52 : 44)) {
+      labels.set(node.id, "full");
+      occupiedBottom = terminal ? y + 20 : node.y + node.height;
+    } else if (clearance >= (terminal ? 11 : 22)) {
+      labels.set(node.id, "count");
+      occupiedBottom = terminal ? y + 11 : node.y + node.height;
+    }
+    occupiedBottom = Math.max(occupiedBottom, node.y + node.height);
+    previousColumn = node.column;
+  }
   const links = flow.links.map((link) => ({ ...link, sourceNode: positioned.get(link.source)!, targetNode: positioned.get(link.target)! }))
     .sort((a, b) => a.sourceNode.column - b.sourceNode.column || a.sourceNode.y - b.sourceNode.y || a.targetNode.y - b.targetNode.y);
   const outgoing = new Map<string, number>();
@@ -154,13 +192,13 @@ export function layoutPipelineFlow(flow: PipelineFlow, statusOrder: string[]) {
     const sourceY = source.y + (outgoing.get(source.id) ?? source.currentCount * unit);
     outgoing.set(source.id, (outgoing.get(source.id) ?? source.currentCount * unit) + thickness);
     const targetY = target.y;
-    const x1 = source.x + 12, x2 = target.x;
+    const x1 = source.x + barWidth, x2 = target.x;
     // The short straight departure leaves a protected label area above the node.
     // Every edge spans one column and bends at the same x, preserving vertical order.
-    const bendStart = source.x + 144;
+    const bendStart = source.x + departure;
     const control = (bendStart + x2) / 2;
     const path = `M${x1},${sourceY} L${bendStart},${sourceY} C${control},${sourceY} ${control},${targetY} ${x2},${targetY} L${x2},${targetY + thickness} C${control},${targetY + thickness} ${control},${sourceY + thickness} ${bendStart},${sourceY + thickness} L${x1},${sourceY + thickness} Z`;
     return { ...link, sourceY, targetY, thickness, path };
   });
-  return { width, height, labelHeight, branchGap, nodes, links: paths };
+  return { width, height, labelHeight, branchGap, barWidth, compact, departure, lastColumn, nodes, labels, links: paths };
 }

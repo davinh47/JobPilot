@@ -3,12 +3,28 @@ export const AI_BASE_URLS = {
   openai: "https://api.openai.com/v1",
 } as const;
 
-export type AiProvider = "deepseek" | "openai";
+export type ApiProvider = keyof typeof AI_BASE_URLS;
+export const agentProviders = ["codex", "workbuddy"] as const;
+export type AgentProvider = typeof agentProviders[number];
+export type AiProvider = ApiProvider | AgentProvider;
 
-export function canonicalAiBaseUrl(provider: AiProvider, value: string) {
+export function isAgentProvider(provider: string): provider is AgentProvider {
+  return provider === "codex" || provider === "workbuddy";
+}
+
+export function aiProviderName(provider: string) {
+  switch (provider) {
+    case "openai": return "OpenAI";
+    case "deepseek": return "DeepSeek";
+    case "codex": return "Codex";
+    case "workbuddy": return "WorkBuddy";
+    default: return "AI";
+  }
+}
+
+export function canonicalAiBaseUrl(provider: ApiProvider, value: string) {
   const normalized = value.replace(/\/+$/, "");
-  if (provider === "deepseek") return normalized === AI_BASE_URLS.deepseek ? AI_BASE_URLS.deepseek : null;
-  return normalized === AI_BASE_URLS.openai ? AI_BASE_URLS.openai : null;
+  return normalized === AI_BASE_URLS[provider] ? AI_BASE_URLS[provider] : null;
 }
 
 export function providerHasHostedWebSearch(provider: string) {

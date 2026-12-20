@@ -55,8 +55,8 @@ const steps = [
     selector: '[data-tour="ai-settings"]',
     titleZh: "AI 辅助完全可选",
     titleEn: "AI assistance is optional",
-    bodyZh: "在这里开启模型并配置 API Key。不开启 AI 时，简历编辑、人工添加岗位和申请进度仍然完整可用。",
-    bodyEn: "Enable a model and configure its API key here. Resume editing, manual job entry, and pipeline tracking still work without AI.",
+    bodyZh: "在这里配置 API Key，或连接本机 Agent。不开启 AI 时，简历编辑、人工添加岗位和申请进度仍然完整可用。",
+    bodyEn: "Configure an API key or connect a desktop agent here. Resume editing, manual job entry, and pipeline tracking still work without AI.",
   },
   {
     route: "/settings",

@@ -5,7 +5,7 @@ import { agentRuns, appSettings, notifications, resumes, resumeVersions } from "
 import { queueSearchReindex } from "@/lib/background-queue";
 import { createDefaultPlatformResume, createResumeEntry, isPlatformResume, normalizePlatformResume, parseResumeText, renderResumeText, type PlatformResume } from "@/lib/resume-format";
 import { structureResumeTextWithAi } from "@/lib/resume-structure-ai";
-import { hasAiProviderKey } from "@/lib/secrets";
+import { hasAiProviderAccess } from "@/lib/secrets";
 import { appendResumeVersionTx, ResumeVersionConflictError } from "@/lib/resume-versions";
 import { selectAiModel } from "@/lib/ai-models";
 import { promptVersion } from "@/lib/prompt-registry";
@@ -47,7 +47,7 @@ export async function runBackgroundResumeParse(payloadJson: Record<string, unkno
     db.select().from(appSettings).where(eq(appSettings.userId, payload.userId)).get(),
   ]);
   if (!resume) throw new Error("The imported resume no longer exists.");
-  if (!settings?.aiEnabled || !await hasAiProviderKey(settings.aiProvider, payload.userId)) return { skipped: "AI assistance is disabled or its API key is unavailable." };
+  if (!settings?.aiEnabled || !await hasAiProviderAccess(settings.aiProvider, payload.userId)) return { skipped: "AI assistance is disabled or its provider is unavailable." };
 
   const templateVersion = await db.select().from(resumeVersions).where(eq(resumeVersions.resumeId, resume.id)).orderBy(desc(resumeVersions.versionNumber)).limit(1).get();
   if (!templateVersion) throw new Error("No editable resume version is available.");

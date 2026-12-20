@@ -154,3 +154,25 @@ test("an application reverted to an earlier stage stops there without changing i
   assert.deepEqual(flow.nodes.filter((node) => node.kind !== "total").map((node) => [node.status, node.value, node.currentCount]), [["applied", 1, 1]]);
   assert.equal(flow.simplifiedHistory, 1);
 });
+
+test("phone and desktop layouts keep every path inside one frame, including crowded custom stages", () => {
+  const paths = Array.from({ length: 48 }, (_, index) => ["applied", `custom-${index}`, "interviewed", "offer"]);
+  const rows = paths.map((path, index) => ({ applicationId: String(index), status: path.at(-1)! }));
+  const events = paths.flatMap((path, index) => path.slice(1).map((status, step) => transition(String(index), path[step], status, step)));
+  const flow = buildPipelineFlow(rows, events);
+  const order = ["applied", "interviewed", "offer"];
+  for (const frame of [{ width: 280, height: 190 }, { width: 350, height: 328 }, { width: 1000, height: 302 }]) {
+    const layout = layoutPipelineFlow(flow, order, frame);
+    assert.ok(layout.width <= frame.width && layout.height <= frame.height);
+    assert.equal(layout.nodes.length, flow.nodes.length);
+    assert.equal(layout.links.length, flow.links.length);
+    assert.ok(layout.nodes.every((node) => node.x >= 0 && node.x + layout.barWidth <= frame.width));
+    assert.ok(layout.nodes.every((node) => node.y >= 0 && node.y + node.height <= frame.height));
+    assert.ok(layout.links.every(({ sourceNode, targetNode, sourceY, thickness }) =>
+      sourceNode.x + layout.barWidth < targetNode.x && thickness > 0 && sourceY + thickness <= sourceNode.y + sourceNode.height + 1e-8));
+    assert.ok(layout.labels.size < flow.nodes.length, "crowded labels yield to the full export and legend");
+  }
+  const exported = layoutPipelineFlow(flow, order);
+  assert.equal(exported.labels.size, flow.nodes.length);
+  assert.ok([...exported.labels.values()].every((detail) => detail === "full"));
+});

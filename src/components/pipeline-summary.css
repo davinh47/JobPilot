@@ -1,0 +1,21 @@
+.pipeline-flow-diagram { min-width: 0; width: 100%; }
+.pipeline-flow-diagram svg { display: block; max-width: 100%; height: auto; margin-inline: auto; }
+.pipeline-flow-diagram path:hover { fill-opacity: .45; }
+.pipeline-summary .pipeline-flow-caption { padding-top: 6px; }
+.pipeline-summary .pipeline-flow-caption p, .pipeline-summary .pipeline-flow-notes p { text-wrap: pretty; }
+.pipeline-summary .pipeline-flow-legend { gap: 10px 22px; padding: 14px 0; }
+.pipeline-summary .pipeline-flow-legend span { min-width: 0; text-wrap: balance; }
+
+@media (max-width: 760px) {
+  .pipeline-summary .pipeline-summary-header { flex-direction: row; align-items: center; gap: 6px; padding: 12px 0; }
+  .pipeline-summary .pipeline-summary-header h2 { font-size: 17px; margin-bottom: 2px; }
+  .pipeline-summary .pipeline-summary-header > button { width: auto; padding-inline: 10px; }
+  .pipeline-summary .pipeline-summary-header > button > svg:first-child { display: none; }
+  .pipeline-summary .pipeline-flow-caption { flex-direction: row; align-items: center; padding-top: 0; }
+  .pipeline-summary .pipeline-flow-caption p { text-wrap: balance; }
+  .pipeline-summary .pipeline-flow-caption p:lang(en) { min-height: 3.2em; display: grid; align-items: center; }
+  .pipeline-summary .pipeline-flow-caption button { padding-inline: 4px; min-height: 44px; }
+  .pipeline-summary .pipeline-flow-legend { grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr)); gap: 8px 16px; padding-block: 12px; }
+  .pipeline-summary .pipeline-flow-legend li { gap: 6px; font-size: 12px; }
+  .pipeline-summary .pipeline-flow-legend small { width: auto; flex-shrink: 0; }
+}

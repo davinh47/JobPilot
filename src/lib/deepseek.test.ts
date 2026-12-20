@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { z } from "zod";
+import { AI_BASE_URLS } from "@/lib/ai-provider-config";
 import { requestDeepSeekJsonWithKey } from "@/lib/deepseek";
 
 test("adds the JSON schema and repairs an incomplete DeepSeek response once", async () => {
@@ -16,7 +17,7 @@ test("adds the JSON schema and repairs an incomplete DeepSeek response once", as
   };
   const result = await requestDeepSeekJsonWithKey({
     provider: "deepseek",
-    apiBaseUrl: "https://api.deepseek.test",
+    apiBaseUrl: AI_BASE_URLS.deepseek,
     model: "test-model",
     system: "Return JSON.",
     user: "Analyze this fixture.",
@@ -38,7 +39,7 @@ test("complete structured requests prioritize factual coverage instead of the fe
   let systemPrompt = "";
   await requestDeepSeekJsonWithKey({
     provider: "deepseek",
-    apiBaseUrl: "https://api.deepseek.test",
+    apiBaseUrl: AI_BASE_URLS.deepseek,
     model: "test-model",
     system: "Analyze the full source.",
     user: "Analyze this fixture.",
@@ -64,7 +65,7 @@ test("retries a truncated DeepSeek response with a concise output request", asyn
   };
   const result = await requestDeepSeekJsonWithKey({
     provider: "deepseek",
-    apiBaseUrl: "https://api.deepseek.test",
+    apiBaseUrl: AI_BASE_URLS.deepseek,
     model: "test-model",
     system: "Return JSON.",
     user: "Analyze this fixture.",
@@ -83,7 +84,7 @@ test("reports when DeepSeek still truncates after the compact retry", async () =
   let requests = 0;
   await assert.rejects(requestDeepSeekJsonWithKey({
     provider: "deepseek",
-    apiBaseUrl: "https://api.deepseek.test",
+    apiBaseUrl: AI_BASE_URLS.deepseek,
     model: "test-model",
     system: "Return JSON.",
     user: "Analyze this fixture.",
@@ -101,7 +102,7 @@ test("can disable DeepSeek thinking for deterministic structured mapping", async
   let requestBody: Record<string, unknown> | undefined;
   await requestDeepSeekJsonWithKey({
     provider: "deepseek",
-    apiBaseUrl: "https://api.deepseek.test",
+    apiBaseUrl: AI_BASE_URLS.deepseek,
     model: "deepseek-v4-flash",
     system: "Map source lines.",
     user: "Return the map.",
@@ -120,7 +121,7 @@ test("disables DeepSeek thinking by default for bounded structured tasks", async
   let requestBody: Record<string, unknown> | undefined;
   await requestDeepSeekJsonWithKey({
     provider: "deepseek",
-    apiBaseUrl: "https://api.deepseek.test",
+    apiBaseUrl: AI_BASE_URLS.deepseek,
     model: "deepseek-v4-flash",
     system: "Map source lines.",
     user: "Return the map.",

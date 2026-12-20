@@ -49,6 +49,28 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 ::selection { color: #fff; background: #6c60ef; }
 :focus-visible { outline: 3px solid rgb(36 76 223 / 22%); outline-offset: 2px; }
 
+/* Balance short UI copy without changing the wrapping mode of single-line controls. */
+:where(.page-shell, .login-panel, .workspace-header, .tour-tooltip) :is(h1, h2, h3, button, .button),
+:is(.activation-hero, .activation-step, .discovery-command-copy, .section-heading, .settings-list,
+    .empty-state, .resume-option, .resume-ai-heading, .login-panel > header, .tour-tooltip-content) p,
+.page-description, .discovery-job-copy strong {
+  text-wrap-style: balance;
+  line-break: strict;
+}
+.page-description, .page-header h1, .job-detail-header h1, .discovery-command-copy h1 {
+  overflow-wrap: anywhere;
+}
+.discovery-command .discovery-command-copy h1 { white-space: normal; }
+/* Leave room for the language switcher alongside the editor heading on tablets. */
+@media (min-width: 761px) and (max-width: 1179px) {
+  .editor-page > .page-header > div:first-child { display: block; }
+  .editor-page > .page-header > div:first-child .page-description {
+    margin-top: 12px;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
 .app-frame { min-height: 100vh; display: grid; grid-template-columns: 224px minmax(0, 1fr); }
 .sidebar { position: sticky; top: 0; height: 100vh; padding: 22px 14px 16px; display: flex; flex-direction: column; color: var(--ink); background: var(--surface-subtle); border-right: 1px solid var(--line); box-shadow: none; }
 .brand { height: 40px; padding: 0 10px; display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 720; }
@@ -1343,7 +1365,10 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 .activation-page { max-width: 980px; margin: 0 auto; }
 .activation-hero { display: flex; justify-content: space-between; gap: 32px; padding: 32px; border: 1px solid var(--border); border-radius: 3px; background: var(--surface-subtle); box-shadow: none; }
 .activation-hero h1 { max-width: 720px; margin: 6px 0 10px; }
-.activation-hero p { max-width: 760px; color: var(--text-secondary); line-height: 1.65; }
+.activation-hero > div:first-child { min-width: 0; }
+.activation-hero p { max-width: 75ch; color: var(--text-secondary); line-height: 1.65; }
+.activation-hero p:lang(zh) { max-width: none; }
+.activation-hero :is(h1, p) > span { display: inline-block; max-width: 100%; }
 .activation-progress { min-width: 112px; align-self: center; text-align: center; }
 .activation-progress strong { display: block; color: var(--accent); font-size: 2rem; }
 .activation-progress span { color: var(--text-secondary); font-size: .82rem; }
@@ -1355,7 +1380,7 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 .activation-step.done .activation-step-number { color: var(--accent); }
 .activation-step span:nth-child(3) { min-width: 0; }
 .activation-step strong { margin-right: 8px; }
-.activation-step small { color: var(--text-secondary); }
+.activation-step small { display: inline-block; color: var(--text-secondary); }
 .activation-step p { margin: 4px 0 0; color: var(--text-secondary); font-size: .88rem; line-height: 1.45; }
 .activation-next, .activation-pipeline-link { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 18px; padding: 20px 22px; border: 1px solid var(--border); border-radius: 3px; background: var(--surface); }
 .activation-next h2 { margin: 3px 0 0; font-size: 1.15rem; }

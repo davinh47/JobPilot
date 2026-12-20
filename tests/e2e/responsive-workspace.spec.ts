@@ -59,3 +59,53 @@ test("forms fit narrow phone and tablet widths", async ({ page, isMobile }) => {
     }
   }
 });
+
+test("the Chinese setup introduction never leaves a single character on the last line", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Covers explicit desktop and phone widths.");
+  await page.goto("/");
+  const intro = page.locator(".activation-hero p");
+  await expect(intro).toBeVisible();
+  for (const width of [1280, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    const lastLineWidth = await intro.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const lines = Array.from(range.getClientRects()).filter((rect) => rect.width > 0);
+      const last = lines.at(-1)!;
+      const start = Math.min(...lines.filter((rect) => rect.bottom > last.top).map((rect) => rect.left));
+      return (last.right - start) / parseFloat(getComputedStyle(element).fontSize);
+    });
+    expect(lastLineWidth, `Last line at ${width}px`).toBeGreaterThan(3);
+  }
+});
+
+test("the English resume introduction stays readable beside the language switcher", async ({ page, isMobile, baseURL }) => {
+  test.skip(isMobile, "Uses a tablet viewport.");
+  await page.context().addCookies([{ name: "jobpilot_locale", value: "en-US", url: baseURL! }]);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/resumes/new?language=zh");
+  const description = page.locator(".page-description");
+  await expect(description).toContainText("Start with structured sections");
+  const lineCount = await description.evaluate((element) =>
+    element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight),
+  );
+  expect(lineCount).toBeLessThanOrEqual(4);
+  await expect(page.getByRole("link", { name: "English", exact: true })).toBeInViewport();
+});
+
+test("model selection is fixed and the local agent form never includes an API key", async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "OpenAI", exact: true }).click();
+  const model = page.locator('select[name="aiModel"]');
+  await model.selectOption("gpt-6.3-astra");
+  await expect(page.locator('select[name="aiModelStrategy"]')).toHaveValue("fixed");
+  await page.locator('input[name="apiKey"]').fill("synthetic-test-key");
+  await page.getByRole("button", { name: /本机 Agent|Local agent/ }).click();
+  await expect(page.locator('input[name="apiKey"]')).toHaveCount(0);
+  await page.locator(".agent-choices button").filter({ hasText: "WorkBuddy" }).click();
+  await expect(page.locator(".agent-guide")).toContainText("codebuddy");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  await page.getByRole("button", { name: "DeepSeek", exact: true }).click();
+  await expect(page.locator('input[name="apiKey"]')).toHaveValue("");
+});

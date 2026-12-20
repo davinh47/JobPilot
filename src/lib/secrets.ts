@@ -5,6 +5,8 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { userSecrets } from "@/db/schema";
+import { isAgentProvider } from "@/lib/ai-provider-config";
+import { onlineAgentBridge } from "@/lib/agent-bridge";
 import { getCurrentUser } from "@/lib/current-user";
 import { isCloudDeployment, requireCloudEnvironment } from "@/lib/deployment";
 
@@ -172,7 +174,10 @@ export async function saveOpenAiApiKey(apiKey: string | null, userId?: string) {
   }, userId);
 }
 
-export async function hasAiProviderKey(provider: string, userId?: string) {
+export async function hasAiProviderAccess(provider: string, userId?: string) {
+  if (isAgentProvider(provider)) {
+    return !isCloudDeployment || Boolean(userId && await onlineAgentBridge(userId, provider));
+  }
   if (provider === "openai") return hasOpenAiApiKey(userId);
   if (provider === "deepseek") return hasDeepSeekApiKey(userId);
   return false;
